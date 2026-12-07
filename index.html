@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Pengundian Jawatankuasa Gereja</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Bar Navigasi Atas -->
+  <header class="bg-indigo-900 text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex justify-between items-center gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Logo Gereja -->
+        <img id="churchLogoImg" 
+          src="https://raw.githubusercontent.com/briangcd-net/sistemlaporangereja/refs/heads/main/Logo%20Putih%20BWCCDCC.png" 
+          alt="Logo Gereja">
+        <div>
+          <h1 class="text-lg md:text-xl font-bold tracking-tight leading-tight">Sistem MyUndi</h1>
+          <p class="text-xs text-indigo-200">Jawatankuasa Majlis Gereja & Majlis Pastoral BWCCDCC Sesi 2027-2028</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bar Butang Mod -->
+  <div class="bg-indigo-950/95 border-b border-indigo-800 px-4 py-2.5 shadow-sm">
+    <div class="max-w-md mx-auto grid grid-cols-2 gap-2 bg-indigo-900/80 p-1 rounded-xl border border-indigo-700/60">
+      <button onclick="switchMode('voter')" id="btnModeVoter" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-900 shadow-sm transition">
+        Mod Perwakilan
+      </button>
+      <button onclick="openAdminModal()" id="btnModeAdmin" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-indigo-100 hover:bg-indigo-800/70 transition">
+        Panel Admin
+      </button>
+    </div>
+  </div>
+
+  <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
+    
+    <!-- ==================== MOD PERWAKILAN ==================== -->
+    <section id="voterSection" class="max-w-md mx-auto">
+      <!-- Langkah 1: Masuk Kod Unik -->
+      <div id="voterLoginCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
+        <h2 class="text-xl font-bold text-slate-800">Pengesahan Perwakilan</h2>
+        <p class="text-sm text-slate-500 mt-1 mb-5">Masukkan 4-digit Kod Unik yang didaftarkan oleh Admin untuk memulakan undian.</p>
+        
+        <input type="text" id="inputKodUnik" maxlength="4" inputmode="numeric" placeholder="••••"
+          class="w-48 text-center text-3xl tracking-[0.5em] font-bold border-2 border-slate-300 focus:border-indigo-600 rounded-xl py-3 outline-none transition">
+        
+        <p id="voterErrorMsg" class="text-red-600 text-sm mt-3 hidden"></p>
+        
+        <button onclick="loginVoter()" id="btnLoginVoter" class="mt-5 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl shadow transition">
+          Sahkan Kod Unik
+        </button>
+      </div>
+
+      <!-- Langkah 2: Skrin Undian Perwakilan -->
+      <div id="voterBallotCard" class="hidden space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 flex justify-between items-center">
+          <div>
+            <p class="text-xs text-slate-500">Perwakilan Berdaftar</p>
+            <p id="voterDisplayName" class="font-bold text-slate-800"></p>
+          </div>
+          <button onclick="logoutVoter()" class="text-xs text-red-600 hover:underline">Keluar</button>
+        </div>
+
+        <!-- Keadaan Menunggu Sesi -->
+        <div id="voterWaitingState" class="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+          <div class="loader mx-auto mb-4"></div>
+          <h3 class="font-bold text-lg text-slate-700">Menunggu Sesi Dibuka</h3>
+          <p class="text-sm text-slate-500 mt-1">Sila tunggu Admin membuka pengundian bagi jawatan seterusnya. Skrin ini akan dikemas kini secara automatik.</p>
+        </div>
+
+        <!-- Keadaan Kertas Undi Aktif -->
+        <div id="voterActiveBallot" class="hidden bg-white rounded-2xl shadow-sm border border-indigo-200 p-6">
+          <span id="ballotCategoryBadge" class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 mb-2"></span>
+          <h3 id="ballotPositionTitle" class="text-xl font-bold text-slate-900 mb-1"></h3>
+          <p class="text-sm text-slate-500 mb-4">Pilih <strong>satu (1)</strong> calon sahaja:</p>
+          
+          <div id="candidateRadioList" class="space-y-2.5 mb-6"></div>
+
+          <button onclick="castVote()" id="btnSubmitVote" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow transition">
+            Hantar Undian Saya
+          </button>
+        </div>
+
+        <!-- Keadaan Sudah Mengundi -->
+        <div id="voterVotedState" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-8 text-center">
+          <div class="w-12 h-12 bg-emerald-600 text-white rounded-full flex items-center justify-center mx-auto mb-3 text-xl">✓</div>
+          <h3 class="font-bold text-lg text-emerald-900">Undian Anda Telah Direkodkan</h3>
+          <p class="text-sm text-emerald-700 mt-1">Terima kasih. Keputusan penuh hanya dipaparkan pada skrin Admin. Sila tunggu jawatan seterusnya dibuka.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL ADMIN ==================== -->
+    <section id="adminSection" class="hidden space-y-6">
+      <!-- Navigasi Tab Admin -->
+      <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 justify-between items-center">
+        <div class="flex gap-2">
+          <button onclick="switchAdminTab('sesi')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white" data-tab="sesi">1. Kawalan Sesi & Graf</button>
+          <button onclick="switchAdminTab('calon')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-600 border" data-tab="calon">2. Jawatan & Calon</button>
+          <button onclick="switchAdminTab('perwakilan')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-600 border" data-tab="perwakilan">3. Daftar Perwakilan</button>
+        </div>
+        <button onclick="enterProjectorMode()" class="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
+          Paparan Skrin Projektor
+        </button>
+      </div>
+
+      <!-- TAB 1: KAWALAN SESI & GRAF KEPUTUSAN -->
+      <div id="tab-sesi" class="admin-tab-content grid md:grid-cols-12 gap-6">
+        <div class="md:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-3">Kawalan Pengundian (Satu Persatu)</h3>
+          <p class="text-xs text-slate-500 mb-4">Klik "Buka Undian" pada satu jawatan sahaja. Hanya jawatan yang aktif akan muncul pada skrin perwakilan.</p>
+          <div id="adminSessionControlList" class="space-y-3"></div>
+          <button onclick="changeSession('')" class="mt-4 w-full py-2 px-3 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 text-sm font-medium">
+            Tutup Semua Sesi Undian
+          </button>
+        </div>
+
+        <div id="projectorArea" class="md:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all">
+          <div id="projectorTopBar" class="hidden mb-6 pb-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-red-500 animate-pulse"></span>
+              <span class="text-sm font-bold uppercase tracking-wider text-slate-600">Paparan Skrin Projektor • Keputusan Langsung</span>
+            </div>
+            <button onclick="exitProjectorMode()" class="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold shadow transition">
+              <span>←</span>
+              <span>Keluar ke Halaman Sebelumnya</span>
+            </button>
+          </div>
+
+          <div class="flex justify-between items-start mb-4 gap-2">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Keputusan Langsung</span>
+              <h3 id="chartTitle" class="text-xl md:text-2xl font-bold text-slate-900">Pilih Jawatan Untuk Papar Graf</h3>
+            </div>
+            <button onclick="loadAdminData()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-medium text-slate-700">
+              Segar Semula
+            </button>
+          </div>
+
+          <div id="winnerBanner" class="hidden mb-5 p-4 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase text-amber-700">Undian Terbanyak Semasa</p>
+              <p id="winnerName" class="text-xl md:text-2xl font-extrabold text-amber-950"></p>
+            </div>
+            <div class="text-right">
+              <span id="winnerVotes" class="text-2xl md:text-3xl font-black text-amber-700"></span>
+              <span class="text-xs text-amber-800 block">undi</span>
+            </div>
+          </div>
+
+          <div id="resultsBarChart" class="space-y-4"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: URUS JAWATAN & CALON -->
+      <div id="tab-calon" class="admin-tab-content hidden grid md:grid-cols-12 gap-6">
+        <div class="md:col-span-5 space-y-5">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Langkah 1</span>
+            <h3 class="font-bold text-slate-800 mb-3">Tambah Jawatan Baharu</h3>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Jawatankuasa</label>
+                <select id="inputKategori" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+                  <option value="Majlis Gereja">Majlis Gereja</option>
+                  <option value="Majlis Pastoral">Majlis Pastoral</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Jawatan</label>
+                <input type="text" id="inputNamaJawatan" placeholder="Cth: Pengerusi / Setiausaha / Bendahari" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+              </div>
+              <button id="btnSaveJawatan" onclick="saveNewJawatanOnly()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm">
+                + Simpan Jawatan
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Langkah 2</span>
+            <h3 class="font-bold text-slate-800 mb-3">Tambah Calon Bagi Jawatan</h3>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Jawatan</label>
+                <select id="selectTargetJawatan" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-slate-50">
+                  <option value="">-- Sila tambah jawatan dahulu --</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Calon (Satu nama setiap baris)</label>
+                <textarea id="inputSenaraiCalon" rows="4" placeholder="Elder John Tan
+Deaconess Mary Lim" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm"></textarea>
+              </div>
+              <button id="btnSaveCalon" onclick="saveCalonToJawatan()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg text-sm">
+                + Tambah Calon ke Jawatan Ini
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="md:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-4">Senarai Jawatan & Calon Berdaftar</h3>
+          <div id="registeredJawatanList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: DAFTAR PERWAKILAN & KOD UNIK -->
+      <div id="tab-perwakilan" class="admin-tab-content hidden grid md:grid-cols-12 gap-6">
+        <div class="md:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-2">Daftar Perwakilan</h3>
+          <p class="text-xs text-slate-500 mb-4">Masukkan nama perwakilan (satu nama setiap baris). Sistem akan menjana 4 nombor rawak secara automatik.</p>
+          <textarea id="inputNamaPerwakilan" rows="6" placeholder="Nama Perwakilan 1
+Nama Perwakilan 2
+Nama Perwakilan 3" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm mb-3"></textarea>
+          <button id="btnRegisterPerwakilan" onclick="registerPerwakilan()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm">
+            Daftar & Jana Kod 4-Digit
+          </button>
+        </div>
+        <div class="md:col-span-7 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-slate-800">Senarai Kod Unik Perwakilan (<span id="totalPerwakilanCount">0</span>)</h3>
+            <button onclick="window.print()" class="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg">Cetak Senarai Kod</button>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+                <tr>
+                  <th class="py-2 px-3">Nama Perwakilan</th>
+                  <th class="py-2 px-3">Kod Unik (4-Digit)</th>
+                  <th class="py-2 px-3">Status Undian</th>
+                  <th class="py-2 px-3 text-right no-print">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody id="perwakilanTableBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer Halaman -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8 text-center">
+    <p class="text-xs font-medium text-slate-500">Disediakan oleh <span class="font-semibold text-slate-700">Brian Ginsos</span></p>
+  </footer>
+
+  <!-- Modal Kata Laluan Admin -->
+  <div id="adminAuthModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="font-bold text-lg text-slate-900">Log Masuk Admin</h3>
+      <p class="text-xs text-slate-500 mt-1 mb-4">Masukkan kata laluan pentadbir untuk mengurus calon dan melihat keputusan.</p>
+      <input type="password" id="inputAdminPass" placeholder="Kata laluan (lalai: admin123)" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm mb-4">
+      <div class="flex justify-end gap-2">
+        <button onclick="closeAdminModal()" class="px-4 py-2 text-sm text-slate-600">Batal</button>
+        <button onclick="submitAdminLogin()" id="btnSubmitAdminLogin" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg font-semibold">Masuk</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
