@@ -1,0 +1,540 @@
+const GAS_API_URL = "https://script.google.com/macros/s/AKfycbx41rjtoMbMRAgUwqAQm-H4WALP14mjDEXrD4L1O6-Pk7CcTJFmvfHjRLBjuZ2D6awx/exec";
+
+let currentVoterCode = null;
+let currentActiveSessionId = null;
+let selectedChartJawatanId = null;
+let adminDataCache = null;
+let pollInterval = null;
+
+// Pembantu API GET & POST (Menggantikan google.script.run)
+async function apiGet(params) {
+  const url = new URL(GAS_API_URL);
+  Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
+  const response = await fetch(url.toString());
+  if (!response.ok) throw new Error("Ralat rangkaian pelayan.");
+  return await response.json();
+}
+
+async function apiPost(payload) {
+  // Menggunakan text/plain bagi mengelakkan sekatan CORS preflight oleh pelayar terhadap GAS
+  const response = await fetch(GAS_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) throw new Error("Ralat rangkaian pelayan.");
+  return await response.json();
+}
+
+// --- NAVIGASI MOD ---
+function switchMode(mode) {
+  const isVoter = mode === 'voter';
+  document.getElementById('voterSection').classList.toggle('hidden', !isVoter);
+  document.getElementById('adminSection').classList.toggle('hidden', isVoter);
+
+  const btnVoter = document.getElementById('btnModeVoter');
+  const btnAdmin = document.getElementById('btnModeAdmin');
+
+  if (isVoter) {
+    btnVoter.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-900 shadow-sm transition';
+    btnAdmin.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-indigo-100 hover:bg-indigo-800/70 transition';
+    startVoterPolling();
+  } else {
+    btnAdmin.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-900 shadow-sm transition';
+    btnVoter.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-indigo-100 hover:bg-indigo-800/70 transition';
+    loadAdminData();
+    startAdminPolling();
+  }
+}
+
+// --- LOGIK PERWAKILAN ---
+async function loginVoter() {
+  const kod = document.getElementById('inputKodUnik').value.trim();
+  const errEl = document.getElementById('voterErrorMsg');
+  const btn = document.getElementById('btnLoginVoter');
+
+  if (kod.length !== 4) {
+    errEl.textContent = 'Sila masukkan 4 digit nombor.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  btn.textContent = 'Menyemak...';
+
+  try {
+    const res = await apiGet({ action: 'getVoterState', kodUnik: kod });
+    btn.disabled = false;
+    btn.textContent = 'Sahkan Kod Unik';
+
+    if (res.error) {
+      errEl.textContent = res.error;
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    currentVoterCode = kod;
+    document.getElementById('voterLoginCard').classList.add('hidden');
+    document.getElementById('voterBallotCard').classList.remove('hidden');
+    document.getElementById('voterDisplayName').textContent = `${res.voter.nama} (Kod: ${res.voter.kod})`;
+    renderVoterScreen(res);
+    startVoterPolling();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Sahkan Kod Unik';
+    alert('Ralat sambungan: ' + err.message);
+  }
+}
+
+function logoutVoter() {
+  currentVoterCode = null;
+  clearInterval(pollInterval);
+  document.getElementById('inputKodUnik').value = '';
+  document.getElementById('voterLoginCard').classList.remove('hidden');
+  document.getElementById('voterBallotCard').classList.add('hidden');
+}
+
+function startVoterPolling() {
+  clearInterval(pollInterval);
+  pollInterval = setInterval(async () => {
+    if (!currentVoterCode) return;
+    try {
+      const res = await apiGet({ action: 'getVoterState', kodUnik: currentVoterCode });
+      renderVoterScreen(res);
+    } catch (e) {
+      console.error('Ralat polling perwakilan:', e);
+    }
+  }, 3500);
+}
+
+function renderVoterScreen(res) {
+  if (!res || !res.voter) return;
+  const waitEl = document.getElementById('voterWaitingState');
+  const ballotEl = document.getElementById('voterActiveBallot');
+  const votedEl = document.getElementById('voterVotedState');
+
+  if (!res.activeSession) {
+    currentActiveSessionId = null;
+    waitEl.classList.remove('hidden');
+    ballotEl.classList.add('hidden');
+    votedEl.classList.add('hidden');
+    return;
+  }
+
+  if (res.voter.sudahUndiSesiIni) {
+    waitEl.classList.add('hidden');
+    ballotEl.classList.add('hidden');
+    votedEl.classList.remove('hidden');
+    return;
+  }
+
+  waitEl.classList.add('hidden');
+  votedEl.classList.add('hidden');
+  ballotEl.classList.remove('hidden');
+
+  if (currentActiveSessionId !== res.activeSession.id) {
+    currentActiveSessionId = res.activeSession.id;
+    document.getElementById('ballotCategoryBadge').textContent = res.activeSession.kategori;
+    document.getElementById('ballotPositionTitle').textContent = res.activeSession.jawatan;
+    
+    const listHtml = res.activeSession.calon.map(calon => `
+      <label class="flex items-center p-3.5 border border-slate-200 rounded-xl cursor-pointer hover:bg-indigo-50 transition">
+        <input type="radio" name="calonPilihan" value="${calon}" class="w-5 h-5 text-indigo-600">
+        <span class="ml-3 font-semibold text-slate-800">${calon}</span>
+      </label>
+    `).join('');
+    document.getElementById('candidateRadioList').innerHTML = listHtml;
+  }
+}
+
+async function castVote() {
+  const selected = document.querySelector('input[name="calonPilihan"]:checked');
+  if (!selected) {
+    alert('Sila pilih seorang calon sebelum menghantar undian.');
+    return;
+  }
+  const btn = document.getElementById('btnSubmitVote');
+  btn.disabled = true;
+  btn.textContent = 'Menghantar Undian...';
+
+  try {
+    const res = await apiPost({
+      action: 'submitVote',
+      kodUnik: currentVoterCode,
+      jawatanId: currentActiveSessionId,
+      namaCalon: selected.value
+    });
+    btn.disabled = false;
+    btn.textContent = 'Hantar Undian Saya';
+
+    if (res.success) {
+      document.getElementById('voterActiveBallot').classList.add('hidden');
+      document.getElementById('voterVotedState').classList.remove('hidden');
+    } else {
+      alert(res.message);
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Hantar Undian Saya';
+    alert('Ralat menghantar undian: ' + err.message);
+  }
+}
+
+// --- LOGIK ADMIN ---
+function openAdminModal() {
+  document.getElementById('adminAuthModal').classList.remove('hidden');
+}
+function closeAdminModal() {
+  document.getElementById('adminAuthModal').classList.add('hidden');
+}
+
+async function submitAdminLogin() {
+  const pass = document.getElementById('inputAdminPass').value;
+  const btn = document.getElementById('btnSubmitAdminLogin');
+  btn.disabled = true;
+  btn.textContent = 'Menyemak...';
+
+  try {
+    const res = await apiPost({ action: 'verifyAdmin', password: pass });
+    btn.disabled = false;
+    btn.textContent = 'Masuk';
+
+    if (res.ok) {
+      closeAdminModal();
+      switchMode('admin');
+    } else {
+      alert('Kata laluan Admin salah.');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Masuk';
+    alert('Ralat log masuk: ' + err.message);
+  }
+}
+
+function switchAdminTab(tabName) {
+  document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById('tab-' + tabName).classList.remove('hidden');
+  document.querySelectorAll('.admin-tab').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.className = active
+      ? 'admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white'
+      : 'admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-600 border';
+  });
+}
+
+function startAdminPolling() {
+  clearInterval(pollInterval);
+  pollInterval = setInterval(loadAdminData, 4000);
+}
+
+async function loadAdminData() {
+  try {
+    const data = await apiGet({ action: 'getAdminDashboardData' });
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    console.error('Gagal memuat data admin:', err);
+  }
+}
+
+function renderAdminUI(data) {
+  if (!data || !data.jawatanList) return;
+
+  // 1. Senarai Kawalan Sesi
+  const sessionHtml = data.jawatanList.map(item => {
+    const isAktif = data.aktifId === item.id;
+    const kurangCalon = item.calon.length < 2;
+    return `
+      <div class="p-3 rounded-xl border ${isAktif ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200'} flex justify-between items-center gap-2">
+        <div>
+          <span class="text-[11px] font-bold uppercase text-indigo-600">${item.kategori}</span>
+          <p class="font-bold text-sm text-slate-800">${item.jawatan}</p>
+          <p class="text-xs text-slate-500">${item.calon.length} calon • ${item.totalUndi} undi masuk</p>
+        </div>
+        <div class="flex flex-col gap-1 min-w-[95px]">
+          <button onclick="changeSession('${item.id}')" ${kurangCalon && !isAktif ? 'disabled title="Perlu sekurang-kurangnya 2 calon"' : ''}
+            class="px-3 py-1 rounded-lg text-xs font-bold ${isAktif ? 'bg-emerald-600 text-white' : (kurangCalon ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700')}">
+            ${isAktif ? 'Sedang Dibuka' : 'Buka Undian'}
+          </button>
+          <button onclick="selectChart('${item.id}')" class="px-3 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 text-slate-700">
+            Papar Graf
+          </button>
+          <button onclick="confirmResetVotes('${item.id}', '${item.jawatan.replace(/'/g, "\\'")}')" 
+            class="px-3 py-1 rounded-lg text-xs bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-semibold">
+            Reset Undi
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('adminSessionControlList').innerHTML = sessionHtml || '<p class="text-sm text-slate-400">Tiada jawatan didaftarkan lagi.</p>';
+
+  // 2. Papar Graf Keputusan
+  const targetId = selectedChartJawatanId || data.aktifId || (data.jawatanList[0] && data.jawatanList[0].id);
+  if (targetId) {
+    const target = data.jawatanList.find(j => j.id === targetId);
+    if (target) renderChart(target);
+  }
+
+  // 3. Kemas kini Dropdown & Kad Senarai Jawatan (Tab 2)
+  const selectJawatanEl = document.getElementById('selectTargetJawatan');
+  const previousSelection = selectJawatanEl.value;
+  
+  if (data.jawatanList.length === 0) {
+    selectJawatanEl.innerHTML = '<option value="">-- Tiada jawatan didaftarkan --</option>';
+  } else {
+    selectJawatanEl.innerHTML = data.jawatanList.map(j => 
+      `<option value="${j.id}">[${j.kategori}] ${j.jawatan}</option>`
+    ).join('');
+    if (previousSelection && data.jawatanList.some(j => j.id === previousSelection)) {
+      selectJawatanEl.value = previousSelection;
+    }
+  }
+
+  document.getElementById('registeredJawatanList').innerHTML = data.jawatanList.map(j => `
+    <div class="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
+      <div class="flex justify-between items-start mb-2 gap-2">
+        <div>
+          <span class="text-xs font-bold uppercase text-indigo-600">${j.kategori}</span>
+          <h4 class="font-bold text-slate-900 text-base">${j.jawatan}</h4>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs px-2.5 py-1 rounded-full ${j.calon.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} font-semibold">
+            ${j.calon.length} Calon
+          </span>
+          <button onclick="removeJawatan('${j.id}', '${j.jawatan.replace(/'/g, "\\'")}')" 
+            class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-semibold transition" 
+            title="Padam Jawatan">
+            Padam
+          </button>
+        </div>
+      </div>
+      
+      ${j.calon.length === 0 
+        ? '<p class="text-xs italic text-slate-400">Belum ada calon dimasukkan bagi jawatan ini.</p>'
+        : `<div class="flex flex-wrap gap-2 mt-2">
+            ${j.calon.map(c => `
+              <span class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1 rounded-lg text-xs font-medium text-slate-700">
+                ${c}
+                <button onclick="deleteCalon('${j.id}', '${c.replace(/'/g, "\\'")}')" class="text-red-500 hover:text-red-700 font-bold ml-1" title="Padam calon">×</button>
+              </span>
+            `).join('')}
+          </div>`
+      }
+    </div>
+  `).join('') || '<p class="text-sm text-slate-400">Sila tambah jawatan di panel sebelah kiri.</p>';
+
+  // 4. Senarai Perwakilan (Tab 3)
+  document.getElementById('totalPerwakilanCount').textContent = data.perwakilanList.length;
+  document.getElementById('perwakilanTableBody').innerHTML = data.perwakilanList.map(p => `
+    <tr>
+      <td class="py-2.5 px-3 font-medium text-slate-800">${p.nama}</td>
+      <td class="py-2.5 px-3 font-mono font-bold text-indigo-700 text-base">${p.kod}</td>
+      <td class="py-2.5 px-3 text-xs text-slate-500">${p.sudahUndi.length} jawatan diundi</td>
+      <td class="py-2.5 px-3 text-right no-print">
+        <button onclick="removePerwakilan('${p.id}', '${p.kod}', '${p.nama.replace(/'/g, "\\'")}')" 
+          class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-semibold transition">
+          Padam
+        </button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="py-4 text-center text-sm text-slate-400">Tiada perwakilan didaftarkan lagi.</td></tr>';
+}
+
+function selectChart(id) {
+  selectedChartJawatanId = id;
+  if (adminDataCache) renderAdminUI(adminDataCache);
+}
+
+function renderChart(jawatanObj) {
+  document.getElementById('chartTitle').textContent = `${jawatanObj.kategori}: ${jawatanObj.jawatan}`;
+  const sorted = [...jawatanObj.results].sort((a, b) => b.undi - a.undi);
+  const maxVotes = sorted.length > 0 ? sorted[0].undi : 0;
+
+  const winnerBanner = document.getElementById('winnerBanner');
+  if (maxVotes > 0) {
+    const topCandidates = sorted.filter(c => c.undi === maxVotes).map(c => c.nama).join(' & ');
+    winnerBanner.classList.remove('hidden');
+    document.getElementById('winnerName').textContent = topCandidates;
+    document.getElementById('winnerVotes').textContent = maxVotes;
+  } else {
+    winnerBanner.classList.add('hidden');
+  }
+
+  const total = jawatanObj.totalUndi || 1;
+  document.getElementById('resultsBarChart').innerHTML = sorted.map(c => {
+    const pct = jawatanObj.totalUndi > 0 ? Math.round((c.undi / total) * 100) : 0;
+    const isLeader = maxVotes > 0 && c.undi === maxVotes;
+    return `
+      <div>
+        <div class="flex justify-between text-sm font-semibold mb-1">
+          <span class="${isLeader ? 'text-amber-700 font-bold' : 'text-slate-700'}">${c.nama} ${isLeader ? '★' : ''}</span>
+          <span>${c.undi} undi (${pct}%)</span>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-5 overflow-hidden">
+          <div class="bar-fill h-5 rounded-full ${isLeader ? 'bg-amber-500' : 'bg-indigo-600'}" style="width: ${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function changeSession(jawatanId) {
+  selectedChartJawatanId = jawatanId;
+  try {
+    const data = await apiPost({ action: 'setActiveSession', jawatanId: jawatanId });
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    alert('Gagal menukar sesi: ' + err.message);
+  }
+}
+
+async function confirmResetVotes(jawatanId, namaJawatan) {
+  if (!confirm(`AMARAN: Semua undian bagi jawatan "${namaJawatan}" akan dipadam menjadi 0 dan perwakilan boleh mengundi semula jawatan ini. Teruskan?`)) return;
+
+  selectedChartJawatanId = jawatanId;
+  try {
+    const data = await apiPost({ action: 'resetJawatanVotes', jawatanId: jawatanId });
+    adminDataCache = data;
+    renderAdminUI(data);
+    alert(`Undian bagi jawatan "${namaJawatan}" berjaya direset.`);
+  } catch (err) {
+    alert('Gagal mereset undian: ' + err.message);
+  }
+}
+
+async function saveNewJawatanOnly() {
+  const kat = document.getElementById('inputKategori').value;
+  const jaw = document.getElementById('inputNamaJawatan').value.trim();
+  if (!jaw) return alert('Sila masukkan nama jawatan.');
+
+  const btn = document.getElementById('btnSaveJawatan');
+  btn.disabled = true;
+  btn.textContent = 'Menyimpan...';
+
+  try {
+    const data = await apiPost({ action: 'addJawatanOnly', kategori: kat, namaJawatan: jaw });
+    btn.disabled = false;
+    btn.textContent = '+ Simpan Jawatan';
+    document.getElementById('inputNamaJawatan').value = '';
+    adminDataCache = data;
+    renderAdminUI(data);
+    if (data.jawatanList.length > 0) {
+      document.getElementById('selectTargetJawatan').value = data.jawatanList[data.jawatanList.length - 1].id;
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = '+ Simpan Jawatan';
+    alert('Gagal menyimpan jawatan: ' + err.message);
+  }
+}
+
+async function saveCalonToJawatan() {
+  const jawId = document.getElementById('selectTargetJawatan').value;
+  const cal = document.getElementById('inputSenaraiCalon').value.trim();
+  if (!jawId) return alert('Sila cipta dan pilih jawatan terlebih dahulu.');
+  if (!cal) return alert('Sila masukkan sekurang-kurangnya satu nama calon.');
+
+  const btn = document.getElementById('btnSaveCalon');
+  btn.disabled = true;
+  btn.textContent = 'Menyimpan Calon...';
+
+  try {
+    const data = await apiPost({ action: 'addCalonToJawatan', jawatanId: jawId, senaraiCalonStr: cal });
+    btn.disabled = false;
+    btn.textContent = '+ Tambah Calon ke Jawatan Ini';
+    document.getElementById('inputSenaraiCalon').value = '';
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = '+ Tambah Calon ke Jawatan Ini';
+    alert('Gagal menyimpan calon: ' + err.message);
+  }
+}
+
+async function deleteCalon(jawId, namaCalon) {
+  if (!confirm(`Padam calon "${namaCalon}" daripada jawatan ini?`)) return;
+  try {
+    const data = await apiPost({ action: 'removeCalonFromJawatan', jawatanId: jawId, namaCalon: namaCalon });
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    alert('Gagal memadam calon: ' + err.message);
+  }
+}
+
+async function removeJawatan(jawId, namaJawatan) {
+  if (!confirm(`Adakah anda pasti mahu memadam jawatan "${namaJawatan}" beserta semua calon dan rekod undiannya?`)) return;
+
+  try {
+    const data = await apiPost({ action: 'deleteJawatan', jawatanId: jawId });
+    if (selectedChartJawatanId === jawId) {
+      selectedChartJawatanId = null;
+      document.getElementById('chartTitle').textContent = 'Pilih Jawatan Untuk Papar Graf';
+      document.getElementById('winnerBanner').classList.add('hidden');
+      document.getElementById('resultsBarChart').innerHTML = '';
+    }
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    alert('Gagal memadam jawatan: ' + err.message);
+  }
+}
+
+async function registerPerwakilan() {
+  const raw = document.getElementById('inputNamaPerwakilan').value.trim();
+  if (!raw) return alert('Sila masukkan sekurang-kurangnya satu nama perwakilan.');
+
+  const btn = document.getElementById('btnRegisterPerwakilan');
+  btn.disabled = true;
+  btn.textContent = 'Menjana Kod...';
+
+  try {
+    const data = await apiPost({ action: 'registerPerwakilanBulk', namaBulkStr: raw });
+    btn.disabled = false;
+    btn.textContent = 'Daftar & Jana Kod 4-Digit';
+    document.getElementById('inputNamaPerwakilan').value = '';
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Daftar & Jana Kod 4-Digit';
+    alert('Gagal mendaftar perwakilan: ' + err.message);
+  }
+}
+
+async function removePerwakilan(perwakilanId, kodUnik, namaPerwakilan) {
+  if (!confirm(`Adakah anda pasti mahu memadam perwakilan "${namaPerwakilan}" (Kod: ${kodUnik})? Rekod undiannya juga akan dipadam.`)) return;
+
+  try {
+    const data = await apiPost({ action: 'deletePerwakilan', perwakilanId: perwakilanId, kodUnik: kodUnik });
+    adminDataCache = data;
+    renderAdminUI(data);
+  } catch (err) {
+    alert('Gagal memadam perwakilan: ' + err.message);
+  }
+}
+
+// --- KAWALAN SKRIN PROJEKTOR ---
+function enterProjectorMode() {
+  document.getElementById('projectorArea').classList.add('projector-fullscreen');
+  document.getElementById('projectorTopBar').classList.remove('hidden');
+}
+
+function exitProjectorMode() {
+  document.getElementById('projectorArea').classList.remove('projector-fullscreen');
+  document.getElementById('projectorTopBar').classList.add('hidden');
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    const area = document.getElementById('projectorArea');
+    if (area && area.classList.contains('projector-fullscreen')) {
+      exitProjectorMode();
+    }
+  }
+});
