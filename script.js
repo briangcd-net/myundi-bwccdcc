@@ -320,48 +320,51 @@ function renderAdminUI(data) {
     }
   }
 
-  document.getElementById('registeredJawatanList').innerHTML = data.jawatanList.map(j => `
-    <div class="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
-      <div class="flex justify-between items-start mb-2 gap-2">
-        <div>
-          <span class="text-xs font-bold uppercase text-indigo-600">${j.kategori}</span>
-          <h4 class="font-bold text-slate-900 text-base">${j.jawatan}</h4>
+  document.getElementById('registeredJawatanList').innerHTML = data.jawatanList.map(j => {
+    const displayList = j.semuaCalon || j.calon;
+    return `
+      <div class="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
+        <div class="flex justify-between items-start mb-2 gap-2">
+          <div>
+            <span class="text-xs font-bold uppercase text-indigo-600">${j.kategori}</span>
+            <h4 class="font-bold text-slate-900 text-base">${j.jawatan}</h4>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs px-2.5 py-1 rounded-full ${displayList.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} font-semibold">
+              ${displayList.length} Calon
+            </span>
+            <button onclick="removeJawatan('${j.id}', '${j.jawatan.replace(/'/g, "\\'")}')" 
+              class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-semibold transition" 
+              title="Padam Jawatan">
+              Padam
+            </button>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="text-xs px-2.5 py-1 rounded-full ${j.calon.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} font-semibold">
-            ${j.calon.length} Calon
-          </span>
-          <button onclick="removeJawatan('${j.id}', '${j.jawatan.replace(/'/g, "\\'")}')" 
-            class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-semibold transition" 
-            title="Padam Jawatan">
-            Padam
-          </button>
-        </div>
-      </div>
-      
-      ${j.calon.length === 0 
-        ? '<p class="text-xs italic text-slate-400">Belum ada calon dimasukkan bagi jawatan ini.</p>'
-        : `<div class="space-y-2 mt-3">
-            ${j.calon.map(c => `
-              <div class="flex justify-between items-center bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl">
-                <div>
-                  <p class="text-sm font-bold text-slate-800">${c.nama}</p>
-                  <p class="text-xs text-slate-500 mt-0.5">
-                    Pencadang: <span class="font-medium text-slate-700">${c.pencadang || '-'}</span>  |  
-                    Penyokong: <span class="font-medium text-slate-700">${c.penyokong || '-'}</span>
-                  </p>
+        
+        ${displayList.length === 0 
+          ? '<p class="text-xs italic text-slate-400">Belum ada calon dimasukkan bagi jawatan ini.</p>'
+          : `<div class="space-y-2 mt-3">
+              ${displayList.map(c => `
+                <div class="flex justify-between items-center bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl">
+                  <div>
+                    <p class="text-sm font-bold text-slate-800">${c.nama}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                      Pencadang: <span class="font-medium text-slate-700">${c.pencadang || '-'}</span>  |  
+                      Penyokong: <span class="font-medium text-slate-700">${c.penyokong || '-'}</span>
+                    </p>
+                  </div>
+                  <button onclick="deleteCalon('${j.id}', '${c.nama.replace(/'/g, "\\'")}')" 
+                    class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold transition" 
+                    title="Padam calon">
+                    Padam
+                  </button>
                 </div>
-                <button onclick="deleteCalon('${j.id}', '${c.nama.replace(/'/g, "\\'")}')" 
-                  class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold transition" 
-                  title="Padam calon">
-                  Padam
-                </button>
-              </div>
-            `).join('')}
-          </div>`
-      }
-    </div>
-  `).join('') || '<p class="text-sm text-slate-400">Sila tambah jawatan di panel sebelah kiri.</p>';
+              `).join('')}
+            </div>`
+        }
+      </div>
+    `;
+  }).join('') || '<p class="text-sm text-slate-400">Sila tambah jawatan di panel sebelah kiri.</p>';
 
   // 4. Senarai Perwakilan (Tab 3)
   document.getElementById('totalPerwakilanCount').textContent = data.perwakilanList.length;
@@ -422,6 +425,7 @@ function renderChart(jawatanObj) {
       const topTwo = candidateResults.slice(0, 2);
       const canRunoff = candidateResults.length > 2 && topTwo.length === 2;
       const topTwoJson = JSON.stringify(topTwo.map(c => c.nama)).replace(/"/g, '"');
+      const nextRoundNum = (jawatanObj.pusinganSemasa || 1) + 1;
 
       winnerBanner.innerHTML = `
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -437,10 +441,10 @@ function renderChart(jawatanObj) {
         </div>
         ${canRunoff ? `
           <div class="pt-2 border-t border-amber-200 flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-amber-800">Jika pengundian pusingan ini sudah tamat, teruskan pusingan ke-2 untuk 2 calon di atas:</p>
-            <button onclick="triggerRunoffRound('${jawatanObj.id}', '${jawatanObj.jawatan.replace(/'/g, "\\'")}', ${topTwoJson})"
+            <p class="text-xs text-amber-800">Jika pengundian pusingan ini sudah tamat, teruskan pusingan ke-${nextRoundNum} untuk 2 calon di atas:</p>
+            <button onclick="triggerRunoffRound('${jawatanObj.id}', '${jawatanObj.jawatanAsal.replace(/'/g, "\\'")}', ${topTwoJson}, ${nextRoundNum})"
               class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow transition">
-              Mulakan Pengundian Pusingan 2 (2 Calon Tertinggi) →
+              Mulakan Pengundian Pusingan ${nextRoundNum} (2 Calon Tertinggi) →
             </button>
           </div>
         ` : ''}
@@ -461,7 +465,7 @@ function renderChart(jawatanObj) {
       <div>
         <div class="flex justify-between text-sm font-semibold mb-1">
           <span class="${isWinner ? 'text-emerald-700 font-bold' : (isTopTwo ? 'text-amber-700 font-bold' : 'text-slate-700')}">
-            ${c.nama} ${isWinner ? '★ (Dipilih)' : (isTopTwo ? '• (Layak Pusingan 2)' : '')}
+            ${c.nama} ${isWinner ? '★ (Dipilih)' : (isTopTwo ? '• (Layak Pusingan Seterusnya)' : '')}
           </span>
           <span>${c.undi} undi (${pct}%)</span>
         </div>
@@ -491,8 +495,240 @@ function renderChart(jawatanObj) {
   document.getElementById('resultsBarChart').innerHTML = candidateBarsHtml + abstainBarHtml;
 }
 
-async function triggerRunoffRound(jawatanId, namaJawatan, topTwoNames) {
-  const msg = `PENGUNDIAN PUSINGAN KEDUA (MAJORITI MUDAH)\n\nJawatan: ${namaJawatan}\n2 Calon Layak:\n1. ${topTwoNames[0]}\n2. ${topTwoNames[1]}\n\nCalon lain akan digugurkan, undian semasa akan direset kepada 0, dan sesi undian Pusingan 2 akan dibuka serta-merta kepada semua perwakilan. Teruskan?`;
+// --- PENJANAAN PDF LAPORAN KEPUTUSAN RASMI ---
+async function downloadResultsPDF() {
+  const btn = document.getElementById('btnDownloadPDF');
+  btn.disabled = true;
+  btn.textContent = 'Menjana PDF...';
+
+  try {
+    // Pastikan data terkini dimuat turun terus dari Google Sheet sebelum jana PDF
+    const data = await apiGet({ action: 'getAdminDashboardData' });
+    adminDataCache = data;
+    renderAdminUI(data);
+
+    if (!data || !data.jawatanList || data.jawatanList.length === 0) {
+      alert('Tiada data jawatan atau undian untuk dijana ke PDF.');
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    // Tajuk Utama Dokumen
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(30, 27, 75);
+    doc.text('LAPORAN RASMI KEPUTUSAN PENGUNDIAN', 14, 18);
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(71, 85, 105);
+    doc.text('Jawatankuasa Majlis Gereja & Majlis Pastoral BWCCDCC Sesi 2027-2028', 14, 24);
+
+    const tarikhCetak = new Date().toLocaleString('ms-MY', {
+      dateStyle: 'long',
+      timeStyle: 'short'
+    });
+    const jumlahPerwakilan = data.perwakilanList ? data.perwakilanList.length : 0;
+    doc.setFontSize(8.5);
+    doc.text(`Tarikh Dijana: ${tarikhCetak}   |   Jumlah Perwakilan Berdaftar: ${jumlahPerwakilan} orang`, 14, 30);
+
+    doc.setDrawColor(203, 213, 225);
+    doc.line(14, 33, 196, 33);
+
+    let currentY = 39;
+
+    data.jawatanList.forEach((jawatan, jIdx) => {
+      const maxPusingan = jawatan.maxPusingan || 1;
+      const roundSummary = jawatan.roundSummary || {};
+      const finalRoundData = roundSummary[maxPusingan] || { votes: {}, totalUndi: 0 };
+      const finalTotal = finalRoundData.totalUndi || 0;
+      const majorityReq = finalTotal > 0 ? Math.floor(finalTotal / 2) + 1 : 0;
+
+      const semuaCalon = jawatan.semuaCalon || jawatan.calon || [];
+
+      // Kenal pasti calon yang terpilih (majoriti mudah 50%+1 pada pusingan terakhir)
+      let electedName = null;
+      let highestFinalVotes = -1;
+
+      semuaCalon.forEach(c => {
+        const isEligibleFinal = maxPusingan === 1 || (c.layakPusingan && c.layakPusingan.includes(maxPusingan));
+        if (isEligibleFinal) {
+          const v = finalRoundData.votes[c.nama] || 0;
+          if (v >= majorityReq && majorityReq > 0 && v > highestFinalVotes) {
+            highestFinalVotes = v;
+            electedName = c.nama;
+          }
+        }
+      });
+
+      // Susun calon: Calon terpilih di paling atas, diikuti undi tertinggi pusingan akhir, kemudian pusingan 1
+      const sortedCalon = [...semuaCalon].sort((a, b) => {
+        if (a.nama === electedName) return -1;
+        if (b.nama === electedName) return 1;
+
+        const aFinal = finalRoundData.votes[a.nama] || 0;
+        const bFinal = finalRoundData.votes[b.nama] || 0;
+        if (bFinal !== aFinal) return bFinal - aFinal;
+
+        const aR1 = (roundSummary[1] && roundSummary[1].votes[a.nama]) || 0;
+        const bR1 = (roundSummary[1] && roundSummary[1].votes[b.nama]) || 0;
+        return bR1 - aR1;
+      });
+
+      // Semak ruang halaman sebelum melukis tajuk jawatan
+      if (currentY > 250) {
+        doc.addPage();
+        currentY = 18;
+      }
+
+      // Tajuk Jawatan
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(15, 23, 42);
+      const tajukJawatan = `${jIdx + 1}. [${jawatan.kategori}] ${jawatan.jawatanAsal || jawatan.jawatan}`;
+      doc.text(tajukJawatan, 14, currentY);
+      currentY += 3;
+
+      // Bina kepala jadual (tambah lajur setiap pusingan jika > 1 pusingan)
+      const headRow = ['Bil.', 'Nama Calon', 'Pencadang', 'Penyokong'];
+      if (maxPusingan === 1) {
+        headRow.push('Jumlah Undi');
+      } else {
+        for (let r = 1; r <= maxPusingan; r++) {
+          headRow.push(`Undi Pusingan ${r}`);
+        }
+      }
+      headRow.push('Status');
+
+      // Bina baris calon
+      const bodyRows = sortedCalon.map((c, idx) => {
+        const isElected = c.nama === electedName;
+        const row = [
+          String(idx + 1),
+          c.nama,
+          c.pencadang || '-',
+          c.penyokong || '-'
+        ];
+
+        if (maxPusingan === 1) {
+          const v = (roundSummary[1] && roundSummary[1].votes[c.nama]) || 0;
+          row.push(String(v));
+        } else {
+          for (let r = 1; r <= maxPusingan; r++) {
+            const eligibleInRound = r === 1 || (c.layakPusingan && c.layakPusingan.includes(r));
+            if (!eligibleInRound) {
+              row.push('- (Gugur)');
+            } else {
+              const v = (roundSummary[r] && roundSummary[r].votes[c.nama]) || 0;
+              row.push(String(v));
+            }
+          }
+        }
+
+        row.push(isElected ? 'TERPILIH' : '-');
+        return { cells: row, isElected: isElected, isAbstain: false };
+      });
+
+      // Tambah baris Berkecuali di bahagian bawah
+      const abstainRow = ['', 'Berkecuali', '-', '-'];
+      if (maxPusingan === 1) {
+        const abst = (roundSummary[1] && roundSummary[1].votes['Berkecuali']) || 0;
+        abstainRow.push(String(abst));
+      } else {
+        for (let r = 1; r <= maxPusingan; r++) {
+          const abst = (roundSummary[r] && roundSummary[r].votes['Berkecuali']) || 0;
+          abstainRow.push(String(abst));
+        }
+      }
+      abstainRow.push('-');
+      bodyRows.push({ cells: abstainRow, isElected: false, isAbstain: true });
+
+      // Tambah baris Jumlah Keseluruhan Undi
+      const totalRow = ['', 'JUMLAH UNDI KESELURUHAN', '', ''];
+      if (maxPusingan === 1) {
+        totalRow.push(String((roundSummary[1] && roundSummary[1].totalUndi) || 0));
+      } else {
+        for (let r = 1; r <= maxPusingan; r++) {
+          totalRow.push(String((roundSummary[r] && roundSummary[r].totalUndi) || 0));
+        }
+      }
+      totalRow.push(electedName ? `Majoriti: ${majorityReq}` : 'Belum Selesai');
+      bodyRows.push({ cells: totalRow, isElected: false, isTotal: true });
+
+      doc.autoTable({
+        startY: currentY,
+        head: [headRow],
+        body: bodyRows.map(r => r.cells),
+        theme: 'grid',
+        margin: { left: 14, right: 14 },
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 2.5,
+          textColor: [30, 41, 59],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.2
+        },
+        headStyles: {
+          fillColor: [49, 46, 129],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'left'
+        },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 10 },
+          [headRow.length - 1]: { halign: 'center', cellWidth: 26 }
+        },
+        didParseCell: function (hookData) {
+          if (hookData.section === 'body') {
+            const rowMeta = bodyRows[hookData.row.index];
+            // Pastikan calon terpilih ditulis dalam huruf tebal (BOLD) dan di atas
+            if (rowMeta && rowMeta.isElected) {
+              hookData.cell.styles.fontStyle = 'bold';
+              hookData.cell.styles.fillColor = [236, 253, 245];
+              hookData.cell.styles.textColor = [6, 78, 59];
+            } else if (rowMeta && rowMeta.isAbstain) {
+              hookData.cell.styles.fontStyle = 'italic';
+              hookData.cell.styles.textColor = [100, 116, 139];
+            } else if (rowMeta && rowMeta.isTotal) {
+              hookData.cell.styles.fontStyle = 'bold';
+              hookData.cell.styles.fillColor = [241, 245, 249];
+            }
+
+            // Jajarkan lajur angka undi ke tengah
+            if (hookData.column.index >= 4 && hookData.column.index < headRow.length - 1) {
+              hookData.cell.styles.halign = 'center';
+            }
+          }
+        }
+      });
+
+      currentY = doc.lastAutoTable.finalY + 9;
+    });
+
+    // Nombor muka surat di bahagian bawah setiap halaman
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Muka Surat ${i} daripada ${pageCount}  •  Sistem MyUndi BWCCDCC`, 14, 290);
+    }
+
+    const fileName = `Keputusan_Pengundian_BWCCDCC_${new Date().toISOString().slice(0, 10)}.pdf`;
+    doc.save(fileName);
+  } catch (err) {
+    alert('Gagal menjana PDF: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '↓ Muat Turun Keputusan (PDF)';
+  }
+}
+
+async function triggerRunoffRound(jawatanId, namaJawatan, topTwoNames, nextRoundNum) {
+  const msg = `PENGUNDIAN PUSINGAN ${nextRoundNum} (MAJORITI MUDAH)\n\nJawatan: ${namaJawatan}\n2 Calon Layak:\n1. ${topTwoNames[0]}\n2. ${topTwoNames[1]}\n\nRekod undian pusingan sebelumnya disimpan untuk laporan PDF, dan sesi undian Pusingan ${nextRoundNum} akan dibuka kepada semua perwakilan. Teruskan?`;
   if (!confirm(msg)) return;
 
   try {
@@ -503,14 +739,13 @@ async function triggerRunoffRound(jawatanId, namaJawatan, topTwoNames) {
     });
     adminDataCache = data;
     renderAdminUI(data);
-    alert(`Pengundian Pusingan 2 bagi "${namaJawatan}" telah dibuka untuk ${topTwoNames[0]} dan ${topTwoNames[1]}.`);
+    alert(`Pengundian Pusingan ${nextRoundNum} bagi "${namaJawatan}" telah dibuka untuk ${topTwoNames[0]} dan ${topTwoNames[1]}.`);
   } catch (err) {
-    alert('Gagal memulakan pusingan kedua: ' + err.message);
+    alert('Gagal memulakan pusingan seterusnya: ' + err.message);
   }
 }
 
 async function changeSession(jawatanId) {
-  // Jika ada sesi aktif yang bakal ditutup, maklumkan Admin tentang pengiraan automatik Berkecuali
   if (adminDataCache && adminDataCache.aktifId && adminDataCache.aktifId !== jawatanId) {
     const activeJawatan = adminDataCache.jawatanList.find(j => j.id === adminDataCache.aktifId);
     if (activeJawatan) {
@@ -537,7 +772,7 @@ async function changeSession(jawatanId) {
 }
 
 async function confirmResetVotes(jawatanId, namaJawatan) {
-  if (!confirm(`AMARAN: Semua undian bagi jawatan "${namaJawatan}" akan dipadam menjadi 0 dan perwakilan boleh mengundi semula jawatan ini. Teruskan?`)) return;
+  if (!confirm(`AMARAN: Semua undian bagi jawatan "${namaJawatan}" (termasuk semua pusingan) akan dipadam menjadi 0 dan perwakilan boleh mengundi semula dari Pusingan 1. Teruskan?`)) return;
 
   selectedChartJawatanId = jawatanId;
   try {
