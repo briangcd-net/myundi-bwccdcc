@@ -136,7 +136,7 @@ function renderVoterScreen(res) {
     document.getElementById('ballotCategoryBadge').textContent = res.activeSession.kategori;
     document.getElementById('ballotPositionTitle').textContent = res.activeSession.jawatan;
     
-    const listHtml = res.activeSession.calon.map(c => {
+    const candidatesHtml = res.activeSession.calon.map(c => {
       const subInfo = (c.pencadang || c.penyokong)
         ? `<span class="block text-xs text-slate-500 font-normal mt-0.5">Pencadang: ${c.pencadang || '-'} • Penyokong: ${c.penyokong || '-'}</span>`
         : '';
@@ -150,14 +150,28 @@ function renderVoterScreen(res) {
         </label>
       `;
     }).join('');
-    document.getElementById('candidateRadioList').innerHTML = listHtml;
+
+    // Pilihan Berkecuali bagi setiap pengundian
+    const abstainHtml = `
+      <div class="pt-2 mt-2 border-t border-dashed border-slate-200">
+        <label class="flex items-start p-3.5 border border-slate-200 bg-slate-50/80 rounded-xl cursor-pointer hover:bg-slate-100 transition">
+          <input type="radio" name="calonPilihan" value="Berkecuali" class="w-5 h-5 mt-0.5 text-slate-600">
+          <div class="ml-3">
+            <span class="block font-semibold text-slate-700">Berkecuali</span>
+            <span class="block text-xs text-slate-500 font-normal mt-0.5">Tidak memilih mana-mana calon bagi jawatan ini</span>
+          </div>
+        </label>
+      </div>
+    `;
+
+    document.getElementById('candidateRadioList').innerHTML = candidatesHtml + abstainHtml;
   }
 }
 
 async function castVote() {
   const selected = document.querySelector('input[name="calonPilihan"]:checked');
   if (!selected) {
-    alert('Sila pilih seorang calon sebelum menghantar undian.');
+    alert('Sila pilih seorang calon atau Berkecuali sebelum menghantar undian.');
     return;
   }
   const btn = document.getElementById('btnSubmitVote');
@@ -366,23 +380,29 @@ function selectChart(id) {
 
 function renderChart(jawatanObj) {
   document.getElementById('chartTitle').textContent = `${jawatanObj.kategori}: ${jawatanObj.jawatan}`;
-  const sorted = [...jawatanObj.results].sort((a, b) => b.undi - a.undi);
-  const maxVotes = sorted.length > 0 ? sorted[0].undi : 0;
+  
+  // Asingkan calon bertanding dan pilihan Berkecuali supaya Berkecuali sentiasa di bahagian bawah
+  const candidateResults = jawatanObj.results
+    .filter(c => !c.isBerkecuali && c.nama !== 'Berkecuali')
+    .sort((a, b) => b.undi - a.undi);
+  const abstainResult = jawatanObj.results.find(c => c.isBerkecuali || c.nama === 'Berkecuali');
+
+  const maxCandidateVotes = candidateResults.length > 0 ? candidateResults[0].undi : 0;
 
   const winnerBanner = document.getElementById('winnerBanner');
-  if (maxVotes > 0) {
-    const topCandidates = sorted.filter(c => c.undi === maxVotes).map(c => c.nama).join(' & ');
+  if (maxCandidateVotes > 0) {
+    const topCandidates = candidateResults.filter(c => c.undi === maxCandidateVotes).map(c => c.nama).join(' & ');
     winnerBanner.classList.remove('hidden');
     document.getElementById('winnerName').textContent = topCandidates;
-    document.getElementById('winnerVotes').textContent = maxVotes;
+    document.getElementById('winnerVotes').textContent = maxCandidateVotes;
   } else {
     winnerBanner.classList.add('hidden');
   }
 
   const total = jawatanObj.totalUndi || 1;
-  document.getElementById('resultsBarChart').innerHTML = sorted.map(c => {
+  const candidateBarsHtml = candidateResults.map(c => {
     const pct = jawatanObj.totalUndi > 0 ? Math.round((c.undi / total) * 100) : 0;
-    const isLeader = maxVotes > 0 && c.undi === maxVotes;
+    const isLeader = maxCandidateVotes > 0 && c.undi === maxCandidateVotes;
     return `
       <div>
         <div class="flex justify-between text-sm font-semibold mb-1">
@@ -395,6 +415,24 @@ function renderChart(jawatanObj) {
       </div>
     `;
   }).join('');
+
+  let abstainBarHtml = '';
+  if (abstainResult) {
+    const pct = jawatanObj.totalUndi > 0 ? Math.round((abstainResult.undi / total) * 100) : 0;
+    abstainBarHtml = `
+      <div class="pt-3 mt-3 border-t border-dashed border-slate-200">
+        <div class="flex justify-between text-sm font-semibold mb-1 text-slate-500">
+          <span>${abstainResult.nama}</span>
+          <span>${abstainResult.undi} undi (${pct}%)</span>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-4 overflow-hidden">
+          <div class="bar-fill h-4 rounded-full bg-slate-400" style="width: ${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById('resultsBarChart').innerHTML = candidateBarsHtml + abstainBarHtml;
 }
 
 async function changeSession(jawatanId) {
