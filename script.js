@@ -6,7 +6,6 @@ let selectedChartJawatanId = null;
 let adminDataCache = null;
 let pollInterval = null;
 
-// Pembantu API GET & POST (Menggantikan google.script.run)
 async function apiGet(params) {
   const url = new URL(GAS_API_URL);
   Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
@@ -16,7 +15,6 @@ async function apiGet(params) {
 }
 
 async function apiPost(payload) {
-  // Menggunakan text/plain bagi mengelakkan sekatan CORS preflight oleh pelayar terhadap GAS
   const response = await fetch(GAS_API_URL, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -138,12 +136,20 @@ function renderVoterScreen(res) {
     document.getElementById('ballotCategoryBadge').textContent = res.activeSession.kategori;
     document.getElementById('ballotPositionTitle').textContent = res.activeSession.jawatan;
     
-    const listHtml = res.activeSession.calon.map(calon => `
-      <label class="flex items-center p-3.5 border border-slate-200 rounded-xl cursor-pointer hover:bg-indigo-50 transition">
-        <input type="radio" name="calonPilihan" value="${calon}" class="w-5 h-5 text-indigo-600">
-        <span class="ml-3 font-semibold text-slate-800">${calon}</span>
-      </label>
-    `).join('');
+    const listHtml = res.activeSession.calon.map(c => {
+      const subInfo = (c.pencadang || c.penyokong)
+        ? `<span class="block text-xs text-slate-500 font-normal mt-0.5">Pencadang: ${c.pencadang || '-'} • Penyokong: ${c.penyokong || '-'}</span>`
+        : '';
+      return `
+        <label class="flex items-start p-3.5 border border-slate-200 rounded-xl cursor-pointer hover:bg-indigo-50 transition">
+          <input type="radio" name="calonPilihan" value="${c.nama}" class="w-5 h-5 mt-0.5 text-indigo-600">
+          <div class="ml-3">
+            <span class="block font-semibold text-slate-800">${c.nama}</span>
+            ${subInfo}
+          </div>
+        </label>
+      `;
+    }).join('');
     document.getElementById('candidateRadioList').innerHTML = listHtml;
   }
 }
@@ -314,12 +320,22 @@ function renderAdminUI(data) {
       
       ${j.calon.length === 0 
         ? '<p class="text-xs italic text-slate-400">Belum ada calon dimasukkan bagi jawatan ini.</p>'
-        : `<div class="flex flex-wrap gap-2 mt-2">
+        : `<div class="space-y-2 mt-3">
             ${j.calon.map(c => `
-              <span class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1 rounded-lg text-xs font-medium text-slate-700">
-                ${c}
-                <button onclick="deleteCalon('${j.id}', '${c.replace(/'/g, "\\'")}')" class="text-red-500 hover:text-red-700 font-bold ml-1" title="Padam calon">×</button>
-              </span>
+              <div class="flex justify-between items-center bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl">
+                <div>
+                  <p class="text-sm font-bold text-slate-800">${c.nama}</p>
+                  <p class="text-xs text-slate-500 mt-0.5">
+                    Pencadang: <span class="font-medium text-slate-700">${c.pencadang || '-'}</span>  |  
+                    Penyokong: <span class="font-medium text-slate-700">${c.penyokong || '-'}</span>
+                  </p>
+                </div>
+                <button onclick="deleteCalon('${j.id}', '${c.nama.replace(/'/g, "\\'")}')" 
+                  class="text-xs px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold transition" 
+                  title="Padam calon">
+                  Padam
+                </button>
+              </div>
             `).join('')}
           </div>`
       }
@@ -434,19 +450,32 @@ async function saveNewJawatanOnly() {
 
 async function saveCalonToJawatan() {
   const jawId = document.getElementById('selectTargetJawatan').value;
-  const cal = document.getElementById('inputSenaraiCalon').value.trim();
+  const namaCalon = document.getElementById('inputNamaCalon').value.trim();
+  const namaPencadang = document.getElementById('inputNamaPencadang').value.trim();
+  const namaPenyokong = document.getElementById('inputNamaPenyokong').value.trim();
+
   if (!jawId) return alert('Sila cipta dan pilih jawatan terlebih dahulu.');
-  if (!cal) return alert('Sila masukkan sekurang-kurangnya satu nama calon.');
+  if (!namaCalon) return alert('Sila masukkan nama calon.');
+  if (!namaPencadang) return alert('Sila masukkan nama pencadang.');
+  if (!namaPenyokong) return alert('Sila masukkan nama penyokong.');
 
   const btn = document.getElementById('btnSaveCalon');
   btn.disabled = true;
   btn.textContent = 'Menyimpan Calon...';
 
   try {
-    const data = await apiPost({ action: 'addCalonToJawatan', jawatanId: jawId, senaraiCalonStr: cal });
+    const data = await apiPost({
+      action: 'addCalonToJawatan',
+      jawatanId: jawId,
+      namaCalon: namaCalon,
+      namaPencadang: namaPencadang,
+      namaPenyokong: namaPenyokong
+    });
     btn.disabled = false;
     btn.textContent = '+ Tambah Calon ke Jawatan Ini';
-    document.getElementById('inputSenaraiCalon').value = '';
+    document.getElementById('inputNamaCalon').value = '';
+    document.getElementById('inputNamaPencadang').value = '';
+    document.getElementById('inputNamaPenyokong').value = '';
     adminDataCache = data;
     renderAdminUI(data);
   } catch (err) {
