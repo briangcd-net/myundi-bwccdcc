@@ -2,6 +2,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbx41rjtoMbMRAgUwqAQ
 
 let currentVoterCode = null;
 let currentActiveSessionId = null;
+let currentActiveSessionSignature = null;
 let selectedChartJawatanId = null;
 let adminDataCache = null;
 let pollInterval = null;
@@ -87,6 +88,8 @@ async function loginVoter() {
 
 function logoutVoter() {
   currentVoterCode = null;
+  currentActiveSessionId = null;
+  currentActiveSessionSignature = null;
   clearInterval(pollInterval);
   document.getElementById('inputKodUnik').value = '';
   document.getElementById('voterLoginCard').classList.remove('hidden');
@@ -114,6 +117,7 @@ function renderVoterScreen(res) {
 
   if (!res.activeSession) {
     currentActiveSessionId = null;
+    currentActiveSessionSignature = null;
     waitEl.classList.remove('hidden');
     ballotEl.classList.add('hidden');
     votedEl.classList.add('hidden');
@@ -131,8 +135,10 @@ function renderVoterScreen(res) {
   votedEl.classList.add('hidden');
   ballotEl.classList.remove('hidden');
 
-  if (currentActiveSessionId !== res.activeSession.id) {
+  const signature = res.activeSession.id + '|' + res.activeSession.jawatan + '|' + res.activeSession.calon.map(c => c.nama).join(',');
+  if (currentActiveSessionSignature !== signature) {
     currentActiveSessionId = res.activeSession.id;
+    currentActiveSessionSignature = signature;
     document.getElementById('ballotCategoryBadge').textContent = res.activeSession.kategori;
     document.getElementById('ballotPositionTitle').textContent = res.activeSession.jawatan;
     
@@ -151,7 +157,6 @@ function renderVoterScreen(res) {
       `;
     }).join('');
 
-    // Pilihan Berkecuali bagi setiap pengundian
     const abstainHtml = `
       <div class="pt-2 mt-2 border-t border-dashed border-slate-200">
         <label class="flex items-start p-3.5 border border-slate-200 bg-slate-50/80 rounded-xl cursor-pointer hover:bg-slate-100 transition">
@@ -262,6 +267,8 @@ async function loadAdminData() {
 function renderAdminUI(data) {
   if (!data || !data.jawatanList) return;
 
+  const totalPerwakilan = data.perwakilanList ? data.perwakilanList.length : 0;
+
   // 1. Senarai Kawalan Sesi
   const sessionHtml = data.jawatanList.map(item => {
     const isAktif = data.aktifId === item.id;
@@ -271,7 +278,7 @@ function renderAdminUI(data) {
         <div>
           <span class="text-[11px] font-bold uppercase text-indigo-600">${item.kategori}</span>
           <p class="font-bold text-sm text-slate-800">${item.jawatan}</p>
-          <p class="text-xs text-slate-500">${item.calon.length} calon • ${item.totalUndi} undi masuk</p>
+          <p class="text-xs text-slate-500">${item.calon.length} calon • ${item.totalUndi} / ${totalPerwakilan} undi masuk</p>
         </div>
         <div class="flex flex-col gap-1 min-w-[95px]">
           <button onclick="changeSession('${item.id}')" ${kurangCalon && !isAktif ? 'disabled title="Perlu sekurang-kurangnya 2 calon"' : ''}
@@ -291,7 +298,7 @@ function renderAdminUI(data) {
   }).join('');
   document.getElementById('adminSessionControlList').innerHTML = sessionHtml || '<p class="text-sm text-slate-400">Tiada jawatan didaftarkan lagi.</p>';
 
-  // 2. Papar Graf Keputusan
+  // 2. Papar Graf Keputusan & Peraturan Majoriti Mudah (50% + 1)
   const targetId = selectedChartJawatanId || data.aktifId || (data.jawatanList[0] && data.jawatanList[0].id);
   if (targetId) {
     const target = data.jawatanList.find(j => j.id === targetId);
@@ -381,36 +388,85 @@ function selectChart(id) {
 function renderChart(jawatanObj) {
   document.getElementById('chartTitle').textContent = `${jawatanObj.kategori}: ${jawatanObj.jawatan}`;
   
-  // Asingkan calon bertanding dan pilihan Berkecuali supaya Berkecuali sentiasa di bahagian bawah
   const candidateResults = jawatanObj.results
     .filter(c => !c.isBerkecuali && c.nama !== 'Berkecuali')
     .sort((a, b) => b.undi - a.undi);
   const abstainResult = jawatanObj.results.find(c => c.isBerkecuali || c.nama === 'Berkecuali');
 
-  const maxCandidateVotes = candidateResults.length > 0 ? candidateResults[0].undi : 0;
+  const totalUndi = jawatanObj.totalUndi || 0;
+  const majorityRequired = totalUndi > 0 ? Math.floor(totalUndi / 2) + 1 : 0;
+  const topCandidate = candidateResults.length > 0 ? candidateResults[0] : null;
+  const hasSimpleMajority = totalUndi > 0 && topCandidate && topCandidate.undi >= majorityRequired;
 
   const winnerBanner = document.getElementById('winnerBanner');
-  if (maxCandidateVotes > 0) {
-    const topCandidates = candidateResults.filter(c => c.undi === maxCandidateVotes).map(c => c.nama).join(' & ');
+
+  if (totalUndi > 0 && topCandidate) {
     winnerBanner.classList.remove('hidden');
-    document.getElementById('winnerName').textContent = topCandidates;
-    document.getElementById('winnerVotes').textContent = maxCandidateVotes;
+
+    if (hasSimpleMajority) {
+      winnerBanner.className = 'mb-5 p-4 rounded-xl bg-emerald-50 border-2 border-emerald-400 flex flex-wrap items-center justify-between gap-3';
+      winnerBanner.innerHTML = `
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-emerald-600 text-white mb-1">
+            ✓ Dipilih • Majoriti Mudah Tercapai (50%+1 = ${majorityRequired} undi)
+          </span>
+          <p class="text-xl md:text-2xl font-extrabold text-emerald-950">${topCandidate.nama}</p>
+        </div>
+        <div class="text-right">
+          <span class="text-2xl md:text-3xl font-black text-emerald-700">${topCandidate.undi} / ${totalUndi}</span>
+          <span class="text-xs text-emerald-800 block font-semibold">undi (${Math.round((topCandidate.undi / totalUndi) * 100)}%)</span>
+        </div>
+      `;
+    } else {
+      winnerBanner.className = 'mb-5 p-4 rounded-xl bg-amber-50 border-2 border-amber-400 space-y-3';
+      const topTwo = candidateResults.slice(0, 2);
+      const canRunoff = candidateResults.length > 2 && topTwo.length === 2;
+      const topTwoJson = JSON.stringify(topTwo.map(c => c.nama)).replace(/"/g, '"');
+
+      winnerBanner.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-600 text-white mb-1">
+              ! Tiada Majoriti Mudah (Perlu sekurang-kurangnya ${majorityRequired} daripada ${totalUndi} undi)
+            </span>
+            <p class="text-sm font-bold text-amber-950 mt-1">
+              2 Calon Undian Tertinggi: 
+              <span class="underline">${topTwo.map(c => `${c.nama} (${c.undi})`).join(' & ')}</span>
+            </p>
+          </div>
+        </div>
+        ${canRunoff ? `
+          <div class="pt-2 border-t border-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-amber-800">Jika pengundian pusingan ini sudah tamat, teruskan pusingan ke-2 untuk 2 calon di atas:</p>
+            <button onclick="triggerRunoffRound('${jawatanObj.id}', '${jawatanObj.jawatan.replace(/'/g, "\\'")}', ${topTwoJson})"
+              class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow transition">
+              Mulakan Pengundian Pusingan 2 (2 Calon Tertinggi) →
+            </button>
+          </div>
+        ` : ''}
+      `;
+    }
   } else {
     winnerBanner.classList.add('hidden');
   }
 
-  const total = jawatanObj.totalUndi || 1;
-  const candidateBarsHtml = candidateResults.map(c => {
-    const pct = jawatanObj.totalUndi > 0 ? Math.round((c.undi / total) * 100) : 0;
-    const isLeader = maxCandidateVotes > 0 && c.undi === maxCandidateVotes;
+  const denom = totalUndi || 1;
+
+  const candidateBarsHtml = candidateResults.map((c, index) => {
+    const pct = totalUndi > 0 ? Math.round((c.undi / denom) * 100) : 0;
+    const isWinner = hasSimpleMajority && index === 0;
+    const isTopTwo = !hasSimpleMajority && totalUndi > 0 && index < 2 && c.undi > 0;
+
     return `
       <div>
         <div class="flex justify-between text-sm font-semibold mb-1">
-          <span class="${isLeader ? 'text-amber-700 font-bold' : 'text-slate-700'}">${c.nama} ${isLeader ? '★' : ''}</span>
+          <span class="${isWinner ? 'text-emerald-700 font-bold' : (isTopTwo ? 'text-amber-700 font-bold' : 'text-slate-700')}">
+            ${c.nama} ${isWinner ? '★ (Dipilih)' : (isTopTwo ? '• (Layak Pusingan 2)' : '')}
+          </span>
           <span>${c.undi} undi (${pct}%)</span>
         </div>
         <div class="w-full bg-slate-100 rounded-full h-5 overflow-hidden">
-          <div class="bar-fill h-5 rounded-full ${isLeader ? 'bg-amber-500' : 'bg-indigo-600'}" style="width: ${pct}%"></div>
+          <div class="bar-fill h-5 rounded-full ${isWinner ? 'bg-emerald-600' : (isTopTwo ? 'bg-amber-500' : 'bg-indigo-600')}" style="width: ${pct}%"></div>
         </div>
       </div>
     `;
@@ -418,7 +474,7 @@ function renderChart(jawatanObj) {
 
   let abstainBarHtml = '';
   if (abstainResult) {
-    const pct = jawatanObj.totalUndi > 0 ? Math.round((abstainResult.undi / total) * 100) : 0;
+    const pct = totalUndi > 0 ? Math.round((abstainResult.undi / denom) * 100) : 0;
     abstainBarHtml = `
       <div class="pt-3 mt-3 border-t border-dashed border-slate-200">
         <div class="flex justify-between text-sm font-semibold mb-1 text-slate-500">
@@ -435,8 +491,42 @@ function renderChart(jawatanObj) {
   document.getElementById('resultsBarChart').innerHTML = candidateBarsHtml + abstainBarHtml;
 }
 
+async function triggerRunoffRound(jawatanId, namaJawatan, topTwoNames) {
+  const msg = `PENGUNDIAN PUSINGAN KEDUA (MAJORITI MUDAH)\n\nJawatan: ${namaJawatan}\n2 Calon Layak:\n1. ${topTwoNames[0]}\n2. ${topTwoNames[1]}\n\nCalon lain akan digugurkan, undian semasa akan direset kepada 0, dan sesi undian Pusingan 2 akan dibuka serta-merta kepada semua perwakilan. Teruskan?`;
+  if (!confirm(msg)) return;
+
+  try {
+    const data = await apiPost({
+      action: 'startRunoffRound',
+      jawatanId: jawatanId,
+      topTwoNames: topTwoNames
+    });
+    adminDataCache = data;
+    renderAdminUI(data);
+    alert(`Pengundian Pusingan 2 bagi "${namaJawatan}" telah dibuka untuk ${topTwoNames[0]} dan ${topTwoNames[1]}.`);
+  } catch (err) {
+    alert('Gagal memulakan pusingan kedua: ' + err.message);
+  }
+}
+
 async function changeSession(jawatanId) {
-  selectedChartJawatanId = jawatanId;
+  // Jika ada sesi aktif yang bakal ditutup, maklumkan Admin tentang pengiraan automatik Berkecuali
+  if (adminDataCache && adminDataCache.aktifId && adminDataCache.aktifId !== jawatanId) {
+    const activeJawatan = adminDataCache.jawatanList.find(j => j.id === adminDataCache.aktifId);
+    if (activeJawatan) {
+      const totalPerwakilan = adminDataCache.perwakilanList ? adminDataCache.perwakilanList.length : 0;
+      const belumUndi = Math.max(0, totalPerwakilan - activeJawatan.totalUndi);
+      const amaran = belumUndi > 0
+        ? `Tutup sesi "${activeJawatan.jawatan}"?\n\nNota: Terdapat ${belumUndi} perwakilan yang belum mengundi. Undi mereka akan direkodkan secara automatik sebagai "Berkecuali".`
+        : `Tutup sesi "${activeJawatan.jawatan}"? Semua perwakilan telah pun mengundi.`;
+      if (!confirm(amaran)) return;
+    }
+  }
+
+  if (jawatanId) {
+    selectedChartJawatanId = jawatanId;
+  }
+
   try {
     const data = await apiPost({ action: 'setActiveSession', jawatanId: jawatanId });
     adminDataCache = data;
