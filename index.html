@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sistem Pengundian Jawatankuasa Gereja</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pustaka Penjanaan PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -92,14 +95,19 @@
     <!-- ==================== PANEL ADMIN ==================== -->
     <section id="adminSection" class="hidden space-y-6">
       <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 justify-between items-center">
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <button onclick="switchAdminTab('sesi')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white" data-tab="sesi">1. Kawalan Sesi & Graf</button>
           <button onclick="switchAdminTab('calon')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-600 border" data-tab="calon">2. Jawatan & Calon</button>
           <button onclick="switchAdminTab('perwakilan')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-600 border" data-tab="perwakilan">3. Daftar Perwakilan</button>
         </div>
-        <button onclick="enterProjectorMode()" class="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
-          Paparan Skrin Projektor
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="downloadResultsPDF()" id="btnDownloadPDF" class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            ↓ Muat Turun Keputusan (PDF)
+          </button>
+          <button onclick="enterProjectorMode()" class="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition">
+            Paparan Skrin Projektor
+          </button>
+        </div>
       </div>
 
       <!-- TAB 1: KAWALAN SESI & GRAF KEPUTUSAN -->
@@ -153,7 +161,6 @@
       <!-- TAB 2: URUS JAWATAN & CALON -->
       <div id="tab-calon" class="admin-tab-content hidden grid md:grid-cols-12 gap-6">
         <div class="md:col-span-5 space-y-5">
-          <!-- Langkah 1 -->
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Langkah 1</span>
             <h3 class="font-bold text-slate-800 mb-3">Tambah Jawatan Baharu</h3>
@@ -175,7 +182,6 @@
             </div>
           </div>
 
-          <!-- Langkah 2: Calon, Pencadang & Penyokong -->
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Langkah 2</span>
             <h3 class="font-bold text-slate-800 mb-3">Tambah Calon Bagi Jawatan</h3>
