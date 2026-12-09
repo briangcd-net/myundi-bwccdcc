@@ -13,7 +13,6 @@
   <header class="bg-indigo-900 text-white shadow-md">
     <div class="max-w-5xl mx-auto px-4 py-3.5 flex justify-between items-center gap-3">
       <div class="flex items-center gap-3">
-        <!-- Logo Gereja -->
         <img id="churchLogoImg" 
           src="https://raw.githubusercontent.com/briangcd-net/sistemlaporangereja/refs/heads/main/Logo%20Putih%20BWCCDCC.png" 
           alt="Logo Gereja">
@@ -41,7 +40,6 @@
     
     <!-- ==================== MOD PERWAKILAN ==================== -->
     <section id="voterSection" class="max-w-md mx-auto">
-      <!-- Langkah 1: Masuk Kod Unik -->
       <div id="voterLoginCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
         <h2 class="text-xl font-bold text-slate-800">Pengesahan Perwakilan</h2>
         <p class="text-sm text-slate-500 mt-1 mb-5">Masukkan 4-digit Kod Unik yang didaftarkan oleh Admin untuk memulakan undian.</p>
@@ -56,7 +54,6 @@
         </button>
       </div>
 
-      <!-- Langkah 2: Skrin Undian Perwakilan -->
       <div id="voterBallotCard" class="hidden space-y-4">
         <div class="bg-white rounded-xl border border-slate-200 p-4 flex justify-between items-center">
           <div>
@@ -66,14 +63,12 @@
           <button onclick="logoutVoter()" class="text-xs text-red-600 hover:underline">Keluar</button>
         </div>
 
-        <!-- Keadaan Menunggu Sesi -->
         <div id="voterWaitingState" class="bg-white rounded-2xl border border-slate-200 p-8 text-center">
           <div class="loader mx-auto mb-4"></div>
           <h3 class="font-bold text-lg text-slate-700">Menunggu Sesi Dibuka</h3>
           <p class="text-sm text-slate-500 mt-1">Sila tunggu Admin membuka pengundian bagi jawatan seterusnya. Skrin ini akan dikemas kini secara automatik.</p>
         </div>
 
-        <!-- Keadaan Kertas Undi Aktif -->
         <div id="voterActiveBallot" class="hidden bg-white rounded-2xl shadow-sm border border-indigo-200 p-6">
           <span id="ballotCategoryBadge" class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 mb-2"></span>
           <h3 id="ballotPositionTitle" class="text-xl font-bold text-slate-900 mb-1"></h3>
@@ -86,7 +81,6 @@
           </button>
         </div>
 
-        <!-- Keadaan Sudah Mengundi -->
         <div id="voterVotedState" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-8 text-center">
           <div class="w-12 h-12 bg-emerald-600 text-white rounded-full flex items-center justify-center mx-auto mb-3 text-xl">✓</div>
           <h3 class="font-bold text-lg text-emerald-900">Undian Anda Telah Direkodkan</h3>
@@ -97,7 +91,6 @@
 
     <!-- ==================== PANEL ADMIN ==================== -->
     <section id="adminSection" class="hidden space-y-6">
-      <!-- Navigasi Tab Admin -->
       <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 justify-between items-center">
         <div class="flex gap-2">
           <button onclick="switchAdminTab('sesi')" class="admin-tab px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white" data-tab="sesi">1. Kawalan Sesi & Graf</button>
@@ -160,6 +153,7 @@
       <!-- TAB 2: URUS JAWATAN & CALON -->
       <div id="tab-calon" class="admin-tab-content hidden grid md:grid-cols-12 gap-6">
         <div class="md:col-span-5 space-y-5">
+          <!-- Langkah 1 -->
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Langkah 1</span>
             <h3 class="font-bold text-slate-800 mb-3">Tambah Jawatan Baharu</h3>
@@ -181,6 +175,7 @@
             </div>
           </div>
 
+          <!-- Langkah 2: Calon, Pencadang & Penyokong -->
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Langkah 2</span>
             <h3 class="font-bold text-slate-800 mb-3">Tambah Calon Bagi Jawatan</h3>
@@ -192,9 +187,16 @@
                 </select>
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Calon (Satu nama setiap baris)</label>
-                <textarea id="inputSenaraiCalon" rows="4" placeholder="Elder John Tan
-Deaconess Mary Lim" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm"></textarea>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Calon <span class="text-red-500">*</span></label>
+                <input type="text" id="inputNamaCalon" placeholder="Cth: Elder John Tan" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Pencadang <span class="text-red-500">*</span></label>
+                <input type="text" id="inputNamaPencadang" placeholder="Cth: Deacon Peter Wong" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Penyokong <span class="text-red-500">*</span></label>
+                <input type="text" id="inputNamaPenyokong" placeholder="Cth: Deaconess Mary Lim" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
               </div>
               <button id="btnSaveCalon" onclick="saveCalonToJawatan()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg text-sm">
                 + Tambah Calon ke Jawatan Ini
@@ -244,7 +246,6 @@ Nama Perwakilan 3" class="w-full border border-slate-300 rounded-lg p-2.5 text-s
     </section>
   </main>
 
-  <!-- Footer Halaman -->
   <footer class="bg-white border-t border-slate-200 py-4 mt-8 text-center">
     <p class="text-xs font-medium text-slate-500">Disediakan oleh <span class="font-semibold text-slate-700">Brian Ginsos. </span><span class="text-xs font-medium text-slate-500">Dikuasakan oleh </span><span class="font-semibold text-slate-700">Google App Script dan Github.</span></p>
   </footer>
